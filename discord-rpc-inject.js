@@ -157,9 +157,14 @@ function registerListeners() {
   });
 
   ipcMain.on(IPC.CURRENT_TIME, (_event, time) => {
-    currentTime = typeof time === "number" ? time : 0;
-    // Don't update Discord on every time tick – too noisy.
-    // Timestamps are computed from currentTime when the activity is next built.
+    const newTime = typeof time === "number" ? time : 0;
+    // Detect seek: if time jumps by more than 2 seconds from expected, refresh activity
+    const delta = Math.abs(newTime - currentTime);
+    const isSeek = delta > 2;
+    currentTime = newTime;
+    if (isSeek) {
+      updateActivity();
+    }
   });
 
   ipcMain.on(IPC.PLAYING, (_event, playing) => {
