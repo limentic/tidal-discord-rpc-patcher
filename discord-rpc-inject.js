@@ -15,6 +15,9 @@ const { ipcMain } = require("electron");
 // Same Discord Application ID used by tidal-hifi
 const DISCORD_CLIENT_ID = "833617820704440341";
 
+// Discord rejects the whole activity when a text field is longer than this
+const MAX_TEXT_LENGTH = 128;
+
 // IPC channel names from the official app (AppEventEnum)
 const IPC = {
   MEDIA_ITEM: "playback.current.mediaitem",
@@ -42,9 +45,10 @@ let rpcReady = false;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-/** Ensure Discord RPC strings are >= 2 chars (API requirement). */
-function pad(str) {
+/** Fit Discord RPC strings to 2–128 chars (API requirement). */
+function fitText(str) {
   if (!str || typeof str !== "string") return "  ";
+  if (str.length > MAX_TEXT_LENGTH) return str.slice(0, MAX_TEXT_LENGTH - 1) + "…";
   return str.length < 2 ? str + " " : str;
 }
 
@@ -63,7 +67,7 @@ function buildActivity() {
   if (!isPlaying) {
     if (!CONFIG.showIdle) return null;
     return {
-      details: pad(CONFIG.idleText),
+      details: fitText(CONFIG.idleText),
       largeImageKey: "tidal-hifi-icon",
       largeImageText: "TIDAL",
       instance: false,
@@ -74,10 +78,10 @@ function buildActivity() {
   if (!mediaItem) return null;
 
   const activity = {
-    details: pad(`${CONFIG.detailsPrefix}${mediaItem.title || ""}`),
-    state: pad(mediaItem.artist || ""),
+    details: fitText(`${CONFIG.detailsPrefix}${mediaItem.title || ""}`),
+    state: fitText(mediaItem.artist || ""),
     largeImageKey: mediaItem.imageUrl || "tidal-hifi-icon",
-    largeImageText: mediaItem.album || "TIDAL",
+    largeImageText: fitText(mediaItem.album || "TIDAL"),
     instance: false,
     type: 2, // LISTENING
   };
