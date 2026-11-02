@@ -41,6 +41,7 @@ const CONFIG = {
 
 let mediaItem = null;   // { title, artist, album, duration, imageUrl, url, id }
 let currentTime = 0;    // seconds
+let skipNextTime = false;
 let isPlaying = false;
 let DiscordRPC = null;
 let rpcClient = null;
@@ -157,11 +158,21 @@ async function updateActivity() {
 
 function registerListeners() {
   ipcMain.on(IPC.MEDIA_ITEM, (_event, item) => {
+    // Same handling as TIDAL's GameSenseController: on a track change the
+    // previous time no longer applies and the next time event is still wrong.
+    if (mediaItem && item && mediaItem.id !== item.id) {
+      currentTime = 0;
+      skipNextTime = true;
+    }
     mediaItem = item;
     updateActivity();
   });
 
   ipcMain.on(IPC.CURRENT_TIME, (_event, time) => {
+    if (skipNextTime) {
+      skipNextTime = false;
+      return;
+    }
     const newTime = typeof time === "number" ? time : 0;
     // Detect seek: if time jumps by more than 2 seconds from expected, refresh activity
     const delta = Math.abs(newTime - currentTime);
