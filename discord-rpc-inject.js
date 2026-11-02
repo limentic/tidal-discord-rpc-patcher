@@ -18,6 +18,8 @@ const DISCORD_CLIENT_ID = "833617820704440341";
 // Discord rejects the whole activity when a text field is longer than this
 const MAX_TEXT_LENGTH = 128;
 
+const RECONNECT_INTERVAL_MS = 10_000;
+
 // IPC channel names from the official app (AppEventEnum)
 const IPC = {
   MEDIA_ITEM: "playback.current.mediaitem",
@@ -40,8 +42,9 @@ const CONFIG = {
 let mediaItem = null;   // { title, artist, album, duration, imageUrl, url, id }
 let currentTime = 0;    // seconds
 let isPlaying = false;
+let DiscordRPC = null;
 let rpcClient = null;
-let rpcReady = false;
+let rpcConnecting = false;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -105,40 +108,37 @@ function buildActivity() {
 // ── RPC connection ─────────────────────────────────────────────────────────
 
 async function connectRPC() {
-  // Lazy-require so the module is only loaded at runtime
-  let DiscordRPC;
-  try {
-    DiscordRPC = require("@xhayper/discord-rpc");
-  } catch (err) {
-    console.error("[discord-rpc-inject] Failed to require @xhayper/discord-rpc:", err.message);
-    return;
-  }
-
+  rpcConnecting = true;
+  // A client whose connection dropped cannot log in again, so start afresh
+  if (rpcClient) rpcClient.destroy().catch(() => {});
   rpcClient = new DiscordRPC.Client({ clientId: DISCORD_CLIENT_ID });
 
   rpcClient.on("ready", () => {
-    rpcReady = true;
     console.log("[discord-rpc-inject] Discord RPC connected");
     updateActivity();
-  });
-
-  rpcClient.on("disconnected", () => {
-    rpcReady = false;
-    console.log("[discord-rpc-inject] Discord RPC disconnected – retrying in 10 s");
-    setTimeout(() => connectRPC(), 10_000);
   });
 
   try {
     await rpcClient.login();
   } catch (err) {
     console.error("[discord-rpc-inject] Discord RPC login failed:", err.message);
-    // Retry after a delay
-    setTimeout(() => connectRPC(), 10_000);
+  } finally {
+    rpcConnecting = false;
   }
 }
 
+// The library only emits "disconnected" when it closes the connection itself,
+// not when Discord quits or restarts, so the connection is polled instead.
+function watchConnection() {
+  setInterval(() => {
+    if (rpcConnecting || rpcClient.isConnected) return;
+    console.log("[discord-rpc-inject] Discord RPC not connected – retrying");
+    connectRPC();
+  }, RECONNECT_INTERVAL_MS);
+}
+
 async function updateActivity() {
-  if (!rpcReady || !rpcClient) return;
+  if (!rpcClient || !rpcClient.isConnected) return;
 
   // Awaited so that a request rejected by Discord lands in the catch below
   try {
@@ -182,8 +182,18 @@ function registerListeners() {
 
 function init() {
   console.log("[discord-rpc-inject] Initialising Discord RPC integration…");
+
+  // Lazy-require so the module is only loaded at runtime
+  try {
+    DiscordRPC = require("@xhayper/discord-rpc");
+  } catch (err) {
+    console.error("[discord-rpc-inject] Failed to require @xhayper/discord-rpc:", err.message);
+    return;
+  }
+
   registerListeners();
   connectRPC();
+  watchConnection();
 }
 
 module.exports = { init };
