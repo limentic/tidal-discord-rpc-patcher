@@ -80,6 +80,17 @@ function extractAsar(asar) {
   asar.extractAll(ASAR_PATH, EXTRACT_DIR);
 }
 
+// Top-most entries the archive keeps beside it in app.asar.unpacked
+// (TIDALPlayer, TIDAL Connect...). The repacked archive must flag them the
+// same way, otherwise they end up packed inside it.
+function readUnpackedEntries(asar) {
+  const unpacked = asar
+    .listPackage(ASAR_PATH, { isPack: true })
+    .filter((line) => line.startsWith("unpack"))
+    .map((line) => line.replace(/^unpack\s*:\s*\//, ""));
+  return unpacked.filter((entry) => !unpacked.includes(path.dirname(entry)));
+}
+
 // ── Patch main.js ──────────────────────────────────────────────────────────
 
 function patchMainJs() {
@@ -173,8 +184,12 @@ function repackAsar(asar) {
     log("Backup already exists – keeping it.");
   }
 
+  const unpacked = readUnpackedEntries(asar);
+  const pattern = unpacked.length > 1 ? `{${unpacked.join(",")}}` : unpacked[0];
+  const options = pattern ? { unpack: path.join(EXTRACT_DIR, pattern), unpackDir: pattern } : {};
+
   log("Repacking asar (this may take a moment)...");
-  asar.createPackage(EXTRACT_DIR, PATCHED_ASAR).then(() => {
+  asar.createPackageWithOptions(EXTRACT_DIR, PATCHED_ASAR, options).then(() => {
     log("Asar built at temp location.");
 
     // Copy patched asar back (may need sudo)
@@ -188,6 +203,8 @@ function repackAsar(asar) {
     // Cleanup
     fs.rmSync(EXTRACT_DIR, { recursive: true, force: true });
     try { fs.unlinkSync(PATCHED_ASAR); } catch { /* ignore */ }
+    // Same files as the app's app.asar.unpacked, which they were extracted from
+    fs.rmSync(`${PATCHED_ASAR}.unpacked`, { recursive: true, force: true });
     log("Temp files cleaned up.");
     log("Done! Launch TIDAL and check your Discord status.");
   });
