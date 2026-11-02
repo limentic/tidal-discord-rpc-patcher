@@ -11,7 +11,7 @@
  *
  * Requirements:
  *   npm install @electron/asar @xhayper/discord-rpc
- * (run from the tidal-patcher directory)
+ * (run from the tidal-discord-rpc-patcher directory)
  */
 
 "use strict";
@@ -65,7 +65,7 @@ function requireAsar() {
     return require("@electron/asar");
   } catch {
     die(
-      "@electron/asar is not installed.\n  Run: npm install   (inside scripts/tidal-patcher/)",
+      "@electron/asar is not installed.\n  Run: npm install   (inside the tidal-discord-rpc-patcher folder)",
     );
   }
 }
