@@ -133,15 +133,16 @@ async function connectRPC() {
   }
 }
 
-function updateActivity() {
+async function updateActivity() {
   if (!rpcReady || !rpcClient) return;
 
+  // Awaited so that a request rejected by Discord lands in the catch below
   try {
     const activity = buildActivity();
     if (activity) {
-      rpcClient.user.setActivity(activity);
+      await rpcClient.user.setActivity(activity);
     } else {
-      rpcClient.user.clearActivity();
+      await rpcClient.user.clearActivity();
     }
   } catch (err) {
     console.error("[discord-rpc-inject] Failed to update activity:", err.message);
