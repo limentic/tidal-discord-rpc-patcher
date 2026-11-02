@@ -37,6 +37,7 @@ const ASAR_PATH = path.join(TIDAL_APP, "app.asar");
 const ASAR_BACKUP = path.join(TIDAL_APP, "app.asar.bak");
 const EXTRACT_DIR = path.join(require("os").tmpdir(), "tidal-patcher-extract");
 const PATCHED_ASAR = path.join(require("os").tmpdir(), "tidal-patched.asar");
+const DEPS_STAGING_DIR = path.join(require("os").tmpdir(), "tidal-patcher-deps");
 
 // The sentinel we inject into main.js so we can detect / remove it later.
 const INJECT_MARKER = "// [discord-rpc-inject]";
@@ -122,6 +123,9 @@ function copyRpcModule() {
 
 // ── Install @xhayper/discord-rpc into extracted node_modules ───────────────
 
+// TIDAL is built with pnpm and its package.json uses "catalog:" versions that
+// npm rejects, so the package is installed in an empty staging folder. Its
+// dependencies are nested under it to leave TIDAL's own modules untouched.
 function installDiscordRpc() {
   const nmDir = path.join(EXTRACT_DIR, "node_modules", "@xhayper", "discord-rpc");
   if (fs.existsSync(nmDir)) {
@@ -130,10 +134,27 @@ function installDiscordRpc() {
   }
 
   log("Installing @xhayper/discord-rpc into extracted app...");
-  execSync("npm install --no-save @xhayper/discord-rpc", {
-    cwd: EXTRACT_DIR,
+  fs.rmSync(DEPS_STAGING_DIR, { recursive: true, force: true });
+  fs.mkdirSync(DEPS_STAGING_DIR, { recursive: true });
+  fs.writeFileSync(path.join(DEPS_STAGING_DIR, "package.json"), '{ "private": true }\n');
+  execSync("npm install --no-audit --no-fund @xhayper/discord-rpc", {
+    cwd: DEPS_STAGING_DIR,
     stdio: "inherit",
   });
+
+  const stagedModules = path.join(DEPS_STAGING_DIR, "node_modules");
+  const stagedRpc = path.join(stagedModules, "@xhayper", "discord-rpc");
+  fs.cpSync(stagedRpc, nmDir, { recursive: true });
+  fs.rmSync(stagedRpc, { recursive: true, force: true });
+
+  for (const entry of fs.readdirSync(stagedModules)) {
+    if (entry.startsWith(".")) continue; // .bin, .package-lock.json
+    fs.cpSync(path.join(stagedModules, entry), path.join(nmDir, "node_modules", entry), {
+      recursive: true,
+    });
+  }
+
+  fs.rmSync(DEPS_STAGING_DIR, { recursive: true, force: true });
 }
 
 // ── Repack ─────────────────────────────────────────────────────────────────
