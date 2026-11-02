@@ -192,12 +192,17 @@ function repackAsar(asar) {
   asar.createPackageWithOptions(EXTRACT_DIR, PATCHED_ASAR, options).then(() => {
     log("Asar built at temp location.");
 
-    // Copy patched asar back (may need sudo)
+    // Copy next to the original then rename over it (may need sudo): a running
+    // TIDAL keeps its open archive intact instead of reading a half-written one.
+    const tmpAsar = `${ASAR_PATH}.tmp`;
     try {
-      fs.copyFileSync(PATCHED_ASAR, ASAR_PATH);
+      fs.copyFileSync(PATCHED_ASAR, tmpAsar);
+      fs.renameSync(tmpAsar, ASAR_PATH);
     } catch {
       log("Cannot write asar directly – trying with sudo...");
-      execSync(`sudo cp "${PATCHED_ASAR}" "${ASAR_PATH}"`, { stdio: "inherit" });
+      execSync(`sudo cp "${PATCHED_ASAR}" "${tmpAsar}" && sudo mv "${tmpAsar}" "${ASAR_PATH}"`, {
+        stdio: "inherit",
+      });
     }
 
     // Cleanup
@@ -206,7 +211,7 @@ function repackAsar(asar) {
     // Same files as the app's app.asar.unpacked, which they were extracted from
     fs.rmSync(`${PATCHED_ASAR}.unpacked`, { recursive: true, force: true });
     log("Temp files cleaned up.");
-    log("Done! Launch TIDAL and check your Discord status.");
+    log("Done! Restart TIDAL and check your Discord status.");
   });
 }
 
@@ -217,15 +222,14 @@ function unpatch() {
     die("No backup found – nothing to unpatch.");
   }
   log("Restoring original asar from backup...");
+  // A rename replaces the archive in one step, see repackAsar()
   try {
-    fs.copyFileSync(ASAR_BACKUP, ASAR_PATH);
-    fs.unlinkSync(ASAR_BACKUP);
+    fs.renameSync(ASAR_BACKUP, ASAR_PATH);
   } catch {
     log("Cannot write directly – trying with sudo...");
-    execSync(`sudo cp "${ASAR_BACKUP}" "${ASAR_PATH}"`, { stdio: "inherit" });
-    execSync(`sudo rm "${ASAR_BACKUP}"`, { stdio: "inherit" });
+    execSync(`sudo mv "${ASAR_BACKUP}" "${ASAR_PATH}"`, { stdio: "inherit" });
   }
-  log("Original asar restored. Discord RPC removed.");
+  log("Original asar restored. Restart TIDAL to remove Discord RPC.");
 }
 
 // ── Main ───────────────────────────────────────────────────────────────────

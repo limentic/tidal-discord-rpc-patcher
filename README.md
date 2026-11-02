@@ -39,6 +39,8 @@ This will:
 3. Install `@xhayper/discord-rpc` into the app's `node_modules`
 4. Create a backup (`app.asar.bak`) and repack the patched asar
 
+Restart TIDAL afterwards to load the patch.
+
 > `sudo` may be required to write to the app directory.
 
 ### Unpatch
